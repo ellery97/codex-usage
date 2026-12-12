@@ -869,6 +869,7 @@ test("SQLite and direct aggregation agree at GPT-6 launch and long-context bound
     ["gpt-6.1-terra", "2026-10-26"],
     ["gpt-6.2-astra", "2026-11-17"],
     ["gpt-6.2-sol", "2026-11-17"],
+    ["gpt-6.3-astra", "2026-12-11"],
   ];
   for (const [model, date] of models) {
     const launch = Date.parse(`${date}T00:00:00Z`);
@@ -899,9 +900,9 @@ test("SQLite and direct aggregation agree at GPT-6 launch and long-context bound
     assert.equal(unchanged.fullRescanFiles, 0);
     assert.equal(unchanged.scannedBytes, 0);
     const cached = usagePayloadFromIndex(index, unchanged, options);
-    assert.equal(direct.totals.priced_requests, 18);
-    assert.equal(direct.totals.unpriced_requests, 6);
-    assert.ok(Math.abs(direct.totals.estimated_cost_usd - 37.9128151) < 1e-12);
+    assert.equal(direct.totals.priced_requests, models.length * 3);
+    assert.equal(direct.totals.unpriced_requests, models.length);
+    assert.ok(Math.abs(direct.totals.estimated_cost_usd - 57.9768231) < 1e-12);
     // SQLite and the direct scan can sum fractional costs in different orders.
     const roundedCosts = (row) => Object.fromEntries(
       Object.entries(row).map(([field, value]) => [

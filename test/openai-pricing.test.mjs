@@ -44,6 +44,11 @@ const GPT6_PRICES = [
     rates: [2, 0.1, 2.5, 10], longRates: [4, 0.2, 5, 15],
     costs: [1.378998, 1.379, 2.258004],
   },
+  {
+    model: "gpt-6.3-astra", date: "2026-12-11",
+    rates: [8, 0.4, 10, 40], longRates: [16, 0.8, 20, 60],
+    costs: [5.515992, 5.516, 9.032016],
+  },
 ];
 
 for (const { model, date, rates, longRates, costs } of GPT6_PRICES) {
@@ -78,10 +83,11 @@ for (const { model, date, rates, longRates, costs } of GPT6_PRICES) {
 }
 
 test("does not invent generic GPT-6 family aliases", () => {
-  const now = Date.parse("2026-11-18T00:00:00Z");
+  const now = Date.parse("2026-12-12T00:00:00Z");
   assert.equal(priceForModel("gpt-6", now), null);
   assert.equal(priceForModel("gpt-6.1", now), null);
   assert.equal(priceForModel("gpt-6.2", now), null);
+  assert.equal(priceForModel("gpt-6.3", now), null);
 });
 
 test("resolves only the official GPT-5.6 alias to Sol", () => {
@@ -218,7 +224,7 @@ test("exposes event-time pricing metadata and compatibility updatedAt", () => {
   assert.equal(metadata.mode, "event-time");
   assert.equal(metadata.refreshStatus, "cached");
   assert.equal(metadata.updatedAt, metadata.checkedAt.slice(0, 10));
-  assert.equal(metadata.latestEffectiveFrom, "2026-11-17T00:00:00.000Z");
+  assert.equal(metadata.latestEffectiveFrom, "2026-12-11T00:00:00.000Z");
   assert.equal(metadata.longContextThresholdTokens, 272_000);
   assert.equal(metadata.assumedModels[0].assumedModel, "gpt-5.6-luna");
   assert.equal(metadata.assumedModels[0].routes.length, 2);

@@ -52,33 +52,16 @@ export function parseModelPricingMarkdown(markdown, expectedModel) {
   const cachedInput = rows.get("cachedinput");
   if (isPositiveRate(cachedInput)) rates.cachedInput = cachedInput;
   const explicitCacheWrite = rows.get("cachewrite") ?? rows.get("cachedwrite");
-  const cacheWriteMultiplier = readMultiplier(textTokens, /cache\s+writes?[\s\S]{0,160}?(\d+(?:\.\d+)?)\s*[×x]/i);
+  const cacheWriteMultiplier = readPositiveNumber(textTokens, /cache\s+writes?[\s\S]{0,160}?(\d+(?:\.\d+)?)\s*[×x]/i);
   if (isPositiveRate(explicitCacheWrite)) {
     rates.cacheWrite = explicitCacheWrite;
   } else if (cacheWriteMultiplier && isPositiveRate(input * cacheWriteMultiplier)) {
     rates.cacheWrite = multiplyRate(input, cacheWriteMultiplier);
   }
 
-  const threshold = readLongContextThreshold(textTokens);
-  const longContextMultipliers = readLongContextMultipliers(textTokens);
-  const inputMultiplier = longContextMultipliers.input;
-  const outputMultiplier = longContextMultipliers.output;
-  if (threshold && inputMultiplier && outputMultiplier) {
-    rates.longContextThresholdTokens = threshold;
-    rates.longContext = {
-      input: multiplyRate(rates.input, inputMultiplier),
-      output: multiplyRate(rates.output, outputMultiplier),
-    };
-    if (rates.cachedInput != null) {
-      rates.longContext.cachedInput = multiplyRate(rates.cachedInput, inputMultiplier);
-    }
-    if (rates.cacheWrite != null) {
-      rates.longContext.cacheWrite = multiplyRate(rates.cacheWrite, inputMultiplier);
-    }
-  }
-
   return {
     ...rates,
+    ...readLongContextPricing(textTokens, rates),
     model,
     serviceTier: "standard",
     sourceUrl: modelPricingUrl(model),
@@ -400,22 +383,45 @@ function readTokenPriceRows(section) {
   return rows;
 }
 
-function readLongContextThreshold(markdown) {
+function readLongContextPricing(markdown, rates) {
   const match = LONG_CONTEXT_THRESHOLD_PATTERN.exec(markdown);
-  if (!match) return null;
+  if (!match) return {};
   const base = Number(match[1].replaceAll(",", ""));
   const multiplier = match[2]?.toLowerCase() === "m" ? 1_000_000 : match[2] ? 1_000 : 1;
-  return Number.isFinite(base) ? base * multiplier : null;
+  const longContextThresholdTokens = base * multiplier;
+  if (!isPositiveRate(longContextThresholdTokens)) return {};
+
+  // Keep wrapped lines, stopping at the next paragraph or service-tier bullet.
+  const start = match.index + match[0].length;
+  const note = markdown.slice(start, start + 600).split(/\n[ \t]*(?:\r?\n|[-*]\s)/, 1)[0].replace(/\s+/g, " ");
+  if (/\b(?:input|output) costs? \$/i.test(note)) {
+    // GPT-6.3 quotes each Standard price directly, including both cache durations.
+    const longContext = {
+      input: readPositiveNumber(note, /\bStandard input costs \$(\d+(?:\.\d+)?),/i),
+      cachedInput: readPositiveNumber(note, /\bcached input costs \$(\d+(?:\.\d+)?),/i),
+      output: readPositiveNumber(note, /\boutput costs \$(\d+(?:\.\d+)?) per million tokens\b/i),
+      cacheWrite: readPositiveNumber(note, /\bCache writes cost \$(\d+(?:\.\d+)?) for 30 minutes\b/i),
+    };
+    if (!Object.values(longContext).every(isPositiveRate)) {
+      throw new Error("Incomplete Standard long-context prices.");
+    }
+    return { longContextThresholdTokens, longContext };
+  }
+
+  const { input, output } = readLongContextMultipliers(note);
+  if (!input || !output) return {};
+  const longContext = {
+    input: multiplyRate(rates.input, input),
+    output: multiplyRate(rates.output, output),
+  };
+  if (rates.cachedInput != null) longContext.cachedInput = multiplyRate(rates.cachedInput, input);
+  if (rates.cacheWrite != null) longContext.cacheWrite = multiplyRate(rates.cacheWrite, input);
+  return { longContextThresholdTokens, longContext };
 }
 
-function readLongContextMultipliers(markdown) {
-  const thresholdMatch = LONG_CONTEXT_THRESHOLD_PATTERN.exec(markdown);
-  if (!thresholdMatch) return {};
-  const start = thresholdMatch.index + thresholdMatch[0].length;
-  const text = markdown.slice(start, start + 600);
-
+function readLongContextMultipliers(text) {
   // The GPT-6.2 pages spell out the Standard adjustment in the threshold sentence.
-  const proseOutputMultiplier = readMultiplier(
+  const proseOutputMultiplier = readPositiveNumber(
     text,
     /^\s*,\s*input\s+and\s+cache\s+rates\s+double\s+and\s+output\s+costs\s+(\d+(?:\.\d+)?)\s+times\b/i,
   );
@@ -436,7 +442,7 @@ function readLongContextMultipliers(markdown) {
   return result;
 }
 
-function readMultiplier(markdown, pattern) {
+function readPositiveNumber(markdown, pattern) {
   const match = pattern.exec(markdown);
   const value = match ? Number(match[1]) : null;
   return isPositiveRate(value) ? value : null;

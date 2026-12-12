@@ -382,6 +382,7 @@ Rates are in USD per million tokens, shown as short-context → long-context.
 | `gpt-6.1-terra` | 2026-10-26 | 1 → 2 | 0.05 → 0.10 | 1.25 → 2.50 | 5 → 7.50 |
 | `gpt-6.2-astra` | 2026-11-17 | 8 → 16 | 0.40 → 0.80 | 10 → 20 | 40 → 60 |
 | `gpt-6.2-sol` | 2026-11-17 | 2 → 4 | 0.10 → 0.20 | 2.50 → 5 | 10 → 15 |
+| [`gpt-6.3-astra`](https://developers.openai.com/api/docs/models/gpt-6.3-astra) | 2026-12-11 | 8 → 16 | 0.40 → 0.80 | 10 → 20 | 40 → 60 |
 
 When a request exceeds 272,000 input tokens (including cached tokens), long-context rates apply to
 all input, cache reads, cache writes, and output for that request. Exactly 272,000 input tokens still
