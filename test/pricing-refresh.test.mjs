@@ -194,6 +194,50 @@ test("parses GPT-6.2 prose multipliers for the Standard long-context rates", () 
   }
 });
 
+function astra63Page() {
+  return modelPage("gpt-6.3-astra", { input: 8, cachedInput: 0.4, output: 40 })
+    .replace("| Output |", "| Cache writes | $10 | 1M tokens |\n| Output |")
+    .replace("### Quick comparison", `- Short-context 12-hour writes cost $20 per million tokens.
+- Above 272,000 input tokens, long-context rates apply to the entire request.
+  Standard input costs $16, cached input costs $0.80, and output costs $60 per million tokens.
+  Cache writes cost $20 for 30 minutes or $40 for 12 hours per million tokens.
+- Fast mode charges 4x input and 3x output.
+
+### Quick comparison`);
+}
+
+test("reads explicit GPT-6.3 Standard prices and ignores Fast and 12-hour rates", () => {
+  const parsed = parseModelPricingMarkdown(astra63Page(), "gpt-6.3-astra");
+  assert.deepEqual([parsed.input, parsed.cachedInput, parsed.cacheWrite, parsed.output], [8, 0.4, 10, 40]);
+  assert.equal(parsed.longContextThresholdTokens, 272_000);
+  assert.deepEqual(parsed.longContext, { input: 16, cachedInput: 0.8, cacheWrite: 20, output: 60 });
+
+  const changed = astra63Page().replace("$0.80", "$0.75").replace("$20 for 30", "$18.50 for 30");
+  assert.deepEqual(
+    parseModelPricingMarkdown(changed, "gpt-6.3-astra").longContext,
+    { input: 16, cachedInput: 0.75, cacheWrite: 18.5, output: 60 },
+  );
+});
+
+test("keeps verified GPT-6.3 prices when explicit Standard pricing is incomplete", async () => {
+  const model = "gpt-6.3-astra";
+  const seed = pricingCatalogSnapshot();
+  for (const page of [
+    astra63Page().replace("$20 for 30 minutes or ", ""),
+    astra63Page().replace("Standard input costs $16, ", ""),
+    astra63Page().replace("$60 per million", "$60 per thousand"),
+  ]) {
+    const result = await refreshPricingSnapshot(seed, {
+      models: [model],
+      includeCatalogModels: false,
+      fetchImpl: async () => new Response(page),
+    });
+    assert.equal(result.refreshStatus, "cached");
+    assert.match(result.failures[0].error, /long-context/i);
+    assert.deepEqual(result.snapshot.models[model], seed.models[model]);
+  }
+});
+
 test("parses explicit singular and plural cache-write rows without using retention or speed modifiers", () => {
   for (const label of ["Cache write", "Cache writes", "Cached write", "Cached writes", "Cache-write"]) {
     const page = modelPage("gpt-6.1-terra", { input: 1, cachedInput: 0.05, output: 5, longContext: true })
