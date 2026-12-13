@@ -544,6 +544,29 @@ test("a newer built-in formal version supersedes the matching runtime observatio
   assert.equal(observed.supersededBy, "gpt-test-2026-08-10");
 });
 
+test("a return to launch rates survives a cache reload after an intervening observation", async () => {
+  const model = "gpt-6.3-astra";
+  const seed = pricingCatalogSnapshot();
+  const now = new Date("2026-12-13T00:00:00Z");
+  const refresh = (snapshot, page, at) => refreshPricingSnapshot(snapshot, {
+    models: [model],
+    includeCatalogModels: false,
+    fetchImpl: async () => new Response(page),
+    now: at,
+  });
+  const changed = await refresh(
+    seed, astra63Page().replace("$20 for 30", "$18 for 30"), new Date("2026-12-12T00:00:00Z"),
+  );
+  const restored = await refresh(changed.snapshot, astra63Page(), now);
+  // Concurrent cache writes can leave observations in a different order.
+  restored.snapshot.models[model].versions.reverse();
+  const reloaded = mergePricingCatalogs(seed, restored.snapshot);
+  const catalog = new PricingCatalog(reloaded);
+  assert.equal(catalog.priceForModel(model, now.getTime() - 1).longContext.cacheWrite, 18);
+  assert.equal(catalog.priceForModel(model, now.getTime()).longContext.cacheWrite, 20);
+  assert.equal((await refresh(reloaded, astra63Page(), now)).changes.length, 0);
+});
+
 function missingLongContextCache() {
   const model = "gpt-6.1-sol";
   const seed = pricingCatalogSnapshot();
