@@ -70,27 +70,30 @@ export function mergePricingCatalogs(seedInput, runtimeInput) {
     const byId = new Map(target.versions.map((version) => [version.id, version]));
     for (const version of runtimeEntry.versions) {
       if (byId.has(version.id)) continue;
-      const runtimeVersion = structuredClone(version);
       if (
-        runtimeVersion.effectiveFrom == null &&
-        target.versions.some((candidate) => ratesEqual(candidate, runtimeVersion))
+        version.effectiveFrom == null &&
+        target.versions.some((candidate) => ratesEqual(candidate, version))
       ) {
         continue;
       }
-      const formal = target.versions.find(
-        (candidate) =>
-          !candidate.provisional &&
-          !candidate.supersededBy &&
-          (ratesEqual(candidate, runtimeVersion) || restoresMissingLongContext(candidate, runtimeVersion) ||
-            restoresMissingCacheWrite(candidate, runtimeVersion)) &&
-          Date.parse(candidate.effectiveFrom || 0) <= Date.parse(runtimeVersion.effectiveFrom || 0),
-      );
-      if (runtimeVersion.provisional && runtimeVersion.effectiveFrom && formal) {
-        runtimeVersion.supersededBy ||= formal.id;
-      }
-      byId.set(version.id, runtimeVersion);
+      byId.set(version.id, version);
     }
     target.versions = Array.from(byId.values());
+    // Rates can return to an earlier value. Only the price in effect at the
+    // observation can make it redundant, regardless of cache insertion order.
+    const { baseline, dated } = buildVersionIndex(target.versions);
+    let active = baseline;
+    for (const { version } of dated) {
+      if (
+        version.provisional && active && !active.provisional &&
+        (ratesEqual(active, version) || restoresMissingLongContext(active, version) ||
+          restoresMissingCacheWrite(active, version))
+      ) {
+        version.supersededBy = active.id;
+      } else {
+        active = version;
+      }
+    }
   }
   return normalizePricingCatalog(merged, { source: "merged pricing catalog" });
 }

@@ -7,8 +7,10 @@ import {
   estimateUsageCostDetails,
   estimateUsageCostUsd,
   priceForModel,
+  pricingCatalogSnapshot,
   pricingMetadata,
 } from "../bin/openai-pricing.mjs";
+import { mergePricingCatalogs, PricingCatalog } from "../bin/pricing-catalog.mjs";
 
 const JULY_9 = Date.parse("2026-07-09T00:00:00.000Z");
 const JULY_30 = Date.parse("2026-07-30T00:00:00.000Z");
@@ -112,6 +114,20 @@ test("selects GPT-5.6 historical prices at the UTC boundary", () => {
   assert.equal(priceForModel("gpt-5.6-terra", JULY_30 - 1).input, 2.5);
   assert.equal(priceForModel("gpt-5.6-terra", JULY_30).input, 2);
   assert.equal(priceForModel("gpt-5.6-sol", JULY_30).input, 5);
+});
+
+test("an observation matching a past price still takes effect after a newer formal price", () => {
+  const model = "gpt-5.6-terra";
+  const seed = pricingCatalogSnapshot();
+  const [launch] = seed.models[model].versions;
+  const effectiveFrom = "2026-08-01T00:00:00.000Z";
+  const observed = { ...launch, id: "return-to-launch-price", effectiveFrom, provisional: true };
+  const runtime = { schemaVersion: 2, models: { [model]: { versions: [observed] } } };
+  const catalog = new PricingCatalog(mergePricingCatalogs(seed, runtime));
+  const at = Date.parse(effectiveFrom);
+  assert.equal(catalog.priceForModel(model, at - 1).input, 2);
+  assert.equal(catalog.priceForModel(model, at).input, 2.5);
+  assert.equal(catalog.priceForModel(model, at).provisional, true);
 });
 
 test("prices GPT-6 Astra from its launch boundary", () => {

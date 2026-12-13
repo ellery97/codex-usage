@@ -452,10 +452,10 @@ npm run update-pricing -- \
 The updater and startup refresh share the same strict parser: it reads only `Pricing / Text tokens`
 and requires the page's `Model ID` to match exactly. A formal version retains the replaced
 first-observed provisional record for audit, while selectors ignore superseded versions.
-On upgrade, a formal version also replaces an incomplete provisional parse when its page hash and
-short-context rates match, only the long-context information is missing, and the formal effective
-date is no later than the observation's effective date. This correction does not supersede history
-with different page content or short-context rates.
+The cache merge compares prices in effective-date order. If rates change and later return to an
+earlier value, the restored rates take effect while usage in the intervening period keeps its own rates.
+If a provisional entry lacks only long-context information, the tool uses the formal version in
+effect at the time when the page hash and short-context rates match.
 
 Primary references:
 
